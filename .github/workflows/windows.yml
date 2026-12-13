@@ -1,0 +1,56 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+        env:
+          PYTHONUTF8: "1"
+      - run: ./build.ps1
+        shell: pwsh
+      - name: Essai du .exe (clic réel sur « Convertir »)
+        run: python tests/smoke_gui.py essai dist/PDF-vers-Word.exe
+        env:
+          PYTHONUTF8: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai
+          path: essai
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDF-vers-Word
+          path: dist/PDF-vers-Word.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PDF-vers-Word
+      - run: |
+          sha256sum PDF-vers-Word.exe > PDF-vers-Word.exe.sha256
+          gh release create "$GITHUB_REF_NAME" PDF-vers-Word.exe PDF-vers-Word.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "PDF vers Word $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
